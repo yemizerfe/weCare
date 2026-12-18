@@ -1,65 +1,119 @@
 # weCare
 
-**Dementia Support & Care Management Platform**
+Care companion for people living with dementia and their caregivers: daily routines, reminders, care notes, a private memory album and patient-controlled temporary location sharing.
 
-weCare is a web-based care management platform designed to help people living with dementia and their caregivers coordinate daily care, routines, reminders, progress, and shared information through a secure and structured system.
+**Live demo:** https://wecare-dementia-support.netlify.app
 
-## Overview
+> weCare is a software project, not a medical device. It does not diagnose, treat, or provide emergency or continuous location monitoring.
 
-The platform provides separate patient and caregiver experiences with role-based access to care features. It focuses on simplifying everyday care coordination while giving patients control over privacy-sensitive functionality.
+## Features
 
-## Key Features
+- Patient and caregiver accounts with role-based access (JWT in an `httpOnly` cookie, bcrypt password hashes)
+- Caregiver invitation codes that link a patient to one caregiver
+- Daily routines with step-by-step completion tracking for the current week only
+- Reminders and shared care notes (`handoff`, `preference`, `conversation`)
+- Private memory album with image upload limits (JPG, PNG, WEBP, GIF; 5 MB)
+- Temporary location sharing: off by default, started by the patient, expires after 30 minutes
+- Weather card through Open-Meteo (proxied and cached by the API; no browser API key)
+- Memory game and recipes pages in the client
 
-- **Role-Based Accounts** — Separate patient and caregiver access with protected routes and authorization.
-- **Caregiver Invitations** — Connect patients and caregivers through secure invitation codes.
-- **Daily Care Planning** — Create and manage routines, reminders, and daily activities.
-- **Progress Tracking** — Caregivers can monitor completion of assigned daily plans.
-- **Care Notes** — Share and manage relevant care information between connected users.
-- **Memory Album** — Maintain a private collection of personal photos and memories.
-- **Temporary Location Sharing** — Patients can voluntarily share their location for up to 30 minutes.
-- **Weather Integration** — Retrieve local weather information through the Open-Meteo API.
-- **Image Uploads** — Support for common image formats with controlled upload limits.
+## Tech stack
 
-## Technology Stack
+| Layer | Tools |
+|---|---|
+| Client | React 19, Vite, Tailwind CSS 4, React Router |
+| Server | Node.js, Express 5, Mongoose, JWT, bcrypt, Helmet, Multer |
+| Data | MongoDB 7 |
+| Delivery | Docker Compose, nginx, Kubernetes manifests |
+| Tests | Node.js built-in test runner (`node:test`) against an in-memory store |
 
-**Frontend**
-- React
-- Tailwind CSS
+## Project layout
 
-**Backend**
-- Node.js
-- Express.js
+- `client/` - React frontend (Vite, own Dockerfile and lockfile)
+- `server/Models/` - Mongoose schemas: users, reminders, tasks, care notes, album, check-ins
+- `server/dev/` - In-memory store used by `npm run demo` and the tests
+- `server/deploy/k8s/` - Namespace, API, web, MongoDB manifests + kustomization
+- `server/tests/` - API integration tests (node:test)
+- `server/server.js` - Express app: auth, profiles, plans, notes, album, location, weather
+- `server/docker-compose.yml` - Local full stack
+- `.github/workflows/ci.yml`
 
-**Database**
-- MongoDB
+## Run with Docker
 
-**External Services**
-- Open-Meteo API
+```bash
+cd server
+cp .env.example .env        # set JWT_SECRET (32+ characters)
+docker compose up --build
+```
 
-## Engineering Focus
+## Run locally
 
-- RESTful backend services
-- Database-driven application design
-- Authentication and authorization
-- Role-based access control
-- Protected application routes
-- Third-party API integration
-- File upload handling
-- Privacy-aware feature design
+Requirements: Node.js 20+ and MongoDB 7+. To try the API without MongoDB, use the in-memory store (`npm run demo`).
 
-## Privacy & Security
+```bash
+# API
+cd server
+cp .env.example .env
+npm ci
+npm run dev            # http://localhost:3000
 
-weCare implements access controls around patient and caregiver functionality and limits sensitive features according to user permissions.
+# Web app (second terminal)
+cd client
+npm ci
+npm run dev            # http://localhost:5173 (proxies /api to the API)
+```
 
-Location sharing is explicitly controlled by the patient and is temporary. The application does **not** provide continuous background tracking or emergency location monitoring.
+## Configuration
 
-## Project
+Server (`server/.env`):
 
-**Live Demo:** [weCare — Live Application](https://wecare-dementia-support.netlify.app/)
+| Variable | Purpose |
+|---|---|
+| `PORT` | API port (default `3000`) |
+| `NODE_ENV` | `development` or `production` |
+| `MONGODB_URI` | MongoDB connection string (or set `USE_IN_MEMORY_DB=true` for local demos) |
+| `JWT_SECRET` | Signs session cookies; must be at least 32 characters. The API refuses to start without it |
+| `CORS_ORIGIN` | Comma-separated browser origins allowed to call the API |
+| `COOKIE_SAME_SITE` | Cookie SameSite value (default `lax`) |
+| `COOKIE_SECURE` | Optional; defaults to `true` in production |
 
-**Repository:** [github.com/yemizerfe/weCare](https://github.com/yemizerfe/weCare)
+Client (`client/.env`): `VITE_API_URL` (leave empty to use same-origin `/api`) and `VITE_API_PROXY_TARGET` (development proxy target).
 
-## Author
+## API overview
 
-**Yemisrach Zerfe**  
-Backend Software Engineer
+- `POST /api/auth/signup`, `POST /api/auth/signin`, `GET /api/auth/me`, `PATCH /api/auth/password`
+- `POST` / `DELETE /api/auth/link-caregiver`, `GET` / `PATCH /api/profile`
+- `POST` / `GET /api/location` - share location (patient) or read shared locations (caregiver)
+- `GET /api/patients`, `GET` / `POST /api/checkins`
+- `GET/POST/PATCH/DELETE /api/reminders`, `GET/POST/PATCH/DELETE /api/tasks`
+- `GET/POST/DELETE /api/care-notes`, `GET/POST/PATCH/DELETE /api/albums`
+- `GET /api/weather` (authenticated), `GET /api/health`, `GET /api/ready`
+
+## Tests and checks
+
+```bash
+cd server
+npm test               # 16 API integration tests against the in-memory store
+cd client
+npm run build          # production bundle
+```
+
+The tests start the real Express app on an ephemeral port and exercise signup, signin, session handling, role checks, reminders, routines and check-ins, care notes, location sharing and unlinking. CI (`.github/workflows/ci.yml`) runs the server tests and the client build on each push and pull request.
+
+## Security and privacy
+
+- Passwords are hashed with bcrypt (cost 12) and never returned by the API.
+- Role checks run on the server (`requireAuth`, `requireRole`) for every protected route.
+- Location sharing is patient-controlled, requires a linked caregiver, and expires after 30 minutes.
+- Uploads are restricted by MIME type and 5 MB size; stored file names are generated by the server.
+- Credential endpoints have an in-memory rate limit.
+- No secrets are committed; `.env` files are ignored.
+
+## Deploy
+
+- **Docker Compose:** `cd server && docker compose up --build` builds the API and the web image from `../client`.
+- **Kubernetes:** `kubectl apply -k server/deploy/k8s` (see `kustomization.yaml` for the required images and secret).
+
+## License
+
+MIT
