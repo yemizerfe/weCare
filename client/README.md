@@ -5,7 +5,7 @@ living with dementia and their caregivers.
 
 The API lives in the sibling [`server`](../server) folder and is deployed
 separately. This folder is self-contained: it has its own `package.json`,
-`.gitignore`, `Dockerfile` and `.env.example`.
+`.gitignore` and `Dockerfile`.
 
 ## Scripts
 
@@ -16,7 +16,7 @@ separately. This folder is self-contained: it has its own `package.json`,
 
 ## Configuration
 
-Copy `.env.example` to `.env`:
+Create `.env` only when you need to override a default:
 
 - `VITE_API_URL` — base URL of the API. Leave it **empty** when nginx serves the
   app and proxies `/api` to the API (the default in the Docker image). Set it to
@@ -28,7 +28,7 @@ Copy `.env.example` to `.env`:
 ## Docker
 
 ```bash
-cp .env.example .env
+# optionally create .env to set VITE_API_URL for the build
 docker build -t wecare/web .
 docker run --rm -p 8080:8080 wecare/web
 ```
