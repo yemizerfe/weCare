@@ -2,6 +2,8 @@
 
 Care companion for people living with dementia and their caregivers: daily routines, reminders, care notes, a private memory album and patient-controlled temporary location sharing.
 
+![weCare home page](docs/screenshot.jpg)
+
 **Live demo:** https://wecare-dementia-support.netlify.app
 
 > weCare is a software project, not a medical device. It does not diagnose, treat, or provide emergency or continuous location monitoring.
