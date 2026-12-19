@@ -42,7 +42,7 @@ Care companion for people living with dementia and their caregivers: daily routi
 
 ```bash
 cd server
-cp .env.example .env        # set JWT_SECRET (32+ characters)
+# create .env and set JWT_SECRET (32+ characters)
 docker compose up --build
 ```
 
@@ -53,7 +53,7 @@ Requirements: Node.js 20+ and MongoDB 7+. To try the API without MongoDB, use th
 ```bash
 # API
 cd server
-cp .env.example .env
+# create .env and set JWT_SECRET (32+ characters) and MONGODB_URI
 npm ci
 npm run dev            # http://localhost:3000
 
