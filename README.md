@@ -2,7 +2,7 @@
 
 Care companion for people living with dementia and their caregivers: daily routines, reminders, care notes, a private memory album and patient-controlled temporary location sharing.
 
-![weCare home page](docs/screenshot.jpg)
+<p align="center"><img src="docs/screenshot.jpg" alt="weCare home page" /></p>
 
 **Live demo:** https://wecare-dementia-support.netlify.app
 
