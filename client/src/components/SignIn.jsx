@@ -41,7 +41,9 @@ function SignIn({ onCloseClick }) {
                 return navigate('/caregiver');
         }
         catch (e) {
-            setRes(e.response?.data?.message || 'Unable to sign in right now. Please try again.');
+            setRes(e.response?.data?.message || (e.code === 'ECONNABORTED' || !e.response
+                ? 'Cannot reach the server. Please check your connection and try again.'
+                : 'Unable to sign in right now. Please try again.'));
         }
 
 

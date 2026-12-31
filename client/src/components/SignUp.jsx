@@ -63,7 +63,9 @@ function SignUp({ onCloseClick }) {
 
     }
     catch (e) {
-      setRes(e.response?.data?.message || 'Unable to create your account right now. Please try again.');
+      setRes(e.response?.data?.message || (e.code === 'ECONNABORTED' || !e.response
+        ? 'Cannot reach the server. Please check your connection and try again.'
+        : 'Unable to create your account right now. Please try again.'));
     }
   }
 
