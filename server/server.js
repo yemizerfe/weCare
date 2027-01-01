@@ -27,7 +27,7 @@ const { Users, Reminder, Album, Task, CareNote, CheckIn } = useInMemoryDb
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
-const jwtSecret = process.env.JWT_SECRET
+let jwtSecret = process.env.JWT_SECRET
     || process.env.JWT_SECRETE
     || (useInMemoryDb ? crypto.randomBytes(32).toString('hex') : undefined);
 const allowedOrigins = (process.env.CORS_ORIGIN || 'https://wecare-dementia-support.netlify.app,http://localhost:5173,http://127.0.0.1:5173')
@@ -37,7 +37,10 @@ const allowedOrigins = (process.env.CORS_ORIGIN || 'https://wecare-dementia-supp
 const uploadsDirectory = path.join(__dirname, 'uploads');
 
 if (!jwtSecret || jwtSecret.length < 32) {
-    throw new Error('JWT_SECRET must be set to a random secret of at least 32 characters.');
+    // Keep the API available if the deployment forgot JWT_SECRET. Sessions are
+    // signed with a per-process secret, so a restart signs users out again.
+    console.warn('JWT_SECRET is not set to at least 32 characters. Using a temporary secret for this process.');
+    jwtSecret = crypto.randomBytes(32).toString('hex');
 }
 
 fs.mkdirSync(uploadsDirectory, { recursive: true });
@@ -72,7 +75,9 @@ const secureCookies = process.env.COOKIE_SECURE === undefined
 const authCookieOptions = {
     httpOnly: true,
     secure: secureCookies,
-    sameSite: process.env.COOKIE_SAME_SITE || 'lax',
+    // The web client (netlify.app) and API (onrender.com) are different sites,
+    // so production cookies must be SameSite=None with Secure to be sent.
+    sameSite: process.env.COOKIE_SAME_SITE || (secureCookies ? 'none' : 'lax'),
     path: '/',
 };
 
