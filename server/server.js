@@ -12,18 +12,30 @@ const mongoose = require('mongoose');
 const multer = require('multer');
 const cookieParser = require('cookie-parser');
 
-const useInMemoryDb = process.env.USE_IN_MEMORY_DB === 'true' && process.env.NODE_ENV !== 'production';
+let useInMemoryDb = process.env.USE_IN_MEMORY_DB === 'true' && process.env.NODE_ENV !== 'production';
 
-const { Users, Reminder, Album, Task, CareNote, CheckIn } = useInMemoryDb
-    ? require('./dev/inMemoryModels')
-    : {
-        Users: require('./Models/UsersInfo'),
-        Reminder: require('./Models/reminders'),
-        Album: require('./Models/memoryAlbum'),
-        Task: require('./Models/tasks'),
-        CareNote: require('./Models/careNote'),
-        CheckIn: require('./Models/checkIn'),
-    };
+const mongoModels = {
+    Users: require('./Models/UsersInfo'),
+    Reminder: require('./Models/reminders'),
+    Album: require('./Models/memoryAlbum'),
+    Task: require('./Models/tasks'),
+    CareNote: require('./Models/careNote'),
+    CheckIn: require('./Models/checkIn'),
+};
+const memoryModels = require('./dev/inMemoryModels');
+
+let { Users, Reminder, Album, Task, CareNote, CheckIn } = useInMemoryDb ? memoryModels : mongoModels;
+
+// If MongoDB cannot be used, keep the API available with the built-in store so
+// the deployed app still works. Data in this mode resets when the process
+// restarts. Set ALLOW_IN_MEMORY_FALLBACK=false to disable this fallback.
+function useMemoryStore(reason) {
+    if (useInMemoryDb) return;
+    if (process.env.ALLOW_IN_MEMORY_FALLBACK === 'false') return;
+    useInMemoryDb = true;
+    ({ Users, Reminder, Album, Task, CareNote, CheckIn } = memoryModels);
+    console.warn(`MongoDB is unavailable (${reason}). Using the in-memory store instead. Data will not persist across restarts.`);
+}
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -225,6 +237,16 @@ async function itemBelongsToCaregiver(itemId, caregiverId) {
     if (!task) return false;
     return Number(stepIndex) < splitSteps(task.tasks).length;
 }
+
+// Do not let requests hang while MongoDB is still connecting, and point clients
+// to the right state with a fast 503 instead of a long timeout.
+app.use('/api', (req, res, next) => {
+    if (req.path === '/health' || req.path === '/ready') return next();
+    if (!useInMemoryDb && mongoose.connection.readyState !== 1) {
+        return res.status(503).json({ message: 'The service is starting. Please try again in a moment.' });
+    }
+    return next();
+});
 
 app.get('/api/health', (req, res) => {
     res.status(200).json({
@@ -818,14 +840,36 @@ app.use((error, req, res, next) => {
 });
 
 async function start() {
+    // Bind the port first. A slow or unreachable database must never stop the
+    // server from answering /api/health and giving clear errors to the app.
+    app.listen(port, () => console.log(`weCare API listening on port ${port}`));
+
     if (useInMemoryDb) {
         console.log('Using the in-memory development database. All data is cleared when the server stops.');
-    } else {
-        const mongoUri = process.env.MONGODB_URI || process.env.DATABASE_NAME;
-        if (!mongoUri) throw new Error('MONGODB_URI must point to your MongoDB database (or set USE_IN_MEMORY_DB=true for local demos).');
-        await mongoose.connect(mongoUri);
+        return;
     }
-    app.listen(port, () => console.log(`weCare API listening on port ${port}`));
+
+    const mongoUri = process.env.MONGODB_URI || process.env.DATABASE_NAME;
+    if (!mongoUri) {
+        if (process.env.ALLOW_IN_MEMORY_FALLBACK === 'false') {
+            console.error('Unable to start weCare API: MONGODB_URI is not set.');
+            return;
+        }
+        useMemoryStore('MONGODB_URI is not set');
+        return;
+    }
+
+    try {
+        await mongoose.connect(mongoUri, {
+            serverSelectionTimeoutMS: 8000,
+            connectTimeoutMS: 8000,
+            socketTimeoutMS: 20000,
+        });
+        console.log('MongoDB connected');
+    } catch (error) {
+        console.error('Unable to connect to MongoDB:', error.message);
+        useMemoryStore('MongoDB connection failed');
+    }
 }
 
 if (require.main === module) {
